@@ -1,5 +1,6 @@
 /* The fixed files in tests/corpus, unpacked in small pieces, and what packing must give.
  *   test_corpus DIR        DIR ends with "/" or ":"
+ *   test_corpus DIR unpack only the first part, without the packer
  *   test_corpus DIR make   write DIR/packed.txt again, for a new Brotli that packs
  *                          differently */
 #include <stdio.h>
@@ -143,7 +144,7 @@ int main(int argc, char **argv)
     if (!BrotliBase) { printf("cannot open brotli.library\n"); return 20; }
 #endif
     files();
-    packing(argc > 2 && !strcmp(argv[2], "make"));
+    if (argc < 3 || strcmp(argv[2], "unpack")) packing(argc > 2 && !strcmp(argv[2], "make"));
 #ifdef __amigaos__
     CloseLibrary(BrotliBase);
 #endif

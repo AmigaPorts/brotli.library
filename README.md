@@ -1,9 +1,8 @@
 # brotli.library
 
-[Brotli](https://github.com/google/brotli) 1.2.1 as a shared library for AmigaOS, for a
-68020 or better. It is meant above all for unpacking what web servers send as
-`Content-Encoding: br`. A sister of
-[lz4.library](https://github.com/sidick/lz4.library),
+[Brotli](https://github.com/google/brotli) 1.2.1 as a shared library for AmigaOS. It is
+meant above all for unpacking what web servers send as `Content-Encoding: br`. A sister
+of [lz4.library](https://github.com/sidick/lz4.library),
 [zstd.library](https://github.com/sidick/zstd.library) and
 [lzma.library](https://github.com/sidick/lzma.library), with the same layout.
 
@@ -18,6 +17,10 @@ There are two files:
 - `brotlienc.library`, 640 KB, is the packer, and optional. `brotli.library` opens it when
   a program first packs something. Without it the functions for packing fail, in the way
   Brotli's documentation allows. Both files must be of the same release.
+
+Unpacking works on any CPU: there is a build for the 68020 and up, and one for the
+68000. **Packing needs a 68020.** On anything less the packer does not open, which is as
+if it were not installed.
 
 The three functions for a `BrotliSharedDictionary` are left out, as nothing else in
 Brotli takes one. The library's version number is its own, starting at 1.0; the Brotli
@@ -43,9 +46,9 @@ is. Brotli's own files, in `upstream/`, are unmodified.
     tools/amiga-make test              # the Amiga build and its tests, in a container
 
 The Amiga build needs Docker. The libraries end up in `build/amiga-68020`. They run on
-a 68020, 68030, 68040 and 68060, and do not open on anything older. The source also
-builds and passes its tests for a 68000, with `CPU=68000`, but there is no release for
-it.
+a 68020, 68030, 68040 and 68060, and do not open on anything older. `CPU=68000` builds
+for a 68000, in `build/amiga-68000`. Of that build only `brotli.library` is released: its
+packer passes the tests, but is too slow and large to be of use.
 
     tools/amiga-make test-dist         # build/dist/brotli_library.lha, tested
 

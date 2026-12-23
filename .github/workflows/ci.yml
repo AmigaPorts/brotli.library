@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Not released, but kept working: it checks alignment and byte order too.
+          # Of this only brotli.library is released.
           - { cpu: '68000', run: '68000' }
           - { cpu: '68020', run: '68020' }
           # The 68020 build must also run on a 68040 and a 68060.

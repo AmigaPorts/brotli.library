@@ -153,10 +153,11 @@ called, and closes it when the last program closes brotli.library. So
 - the first of these calls loads 640 KB from disk. It must come from a
   process, as OpenLibrary() does.
 - it can fail. brotlienc.library may not be installed, may be from
-  another release than brotli.library, or there may not be enough memory.
+  another release than brotli.library, the CPU may be a 68000 or 68010, or
+  there may not be enough memory.
   Then BrotliEncoderCreateInstance() returns NULL, BrotliEncoderCompress()
   returns BROTLI_FALSE and BrotliEncoderVersion() returns 0. The next call
-  tries again.
+  tries again, but not on a 68000 or 68010.
 
 A program that packs can ask at its start:
 
@@ -165,7 +166,7 @@ A program that packs can ask at its start:
 
 A program that only unpacks never loads it, and works without it.
 
-It needs Kickstart 2.0.
+It needs Kickstart 2.0 and a 68020. Unpacking works on any CPU.
 
 QUALITY AND WINDOW
     The quality goes from 0, fast, to 11, small. The window is how far

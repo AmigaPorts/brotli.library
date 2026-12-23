@@ -5,6 +5,7 @@
  *
  * One copy of the code and data serves every opener. The entry points and their table
  * are generated from the SFD. */
+#include <exec/execbase.h>
 #include <exec/resident.h>
 #include <exec/semaphores.h>
 #include <proto/exec.h>
@@ -27,6 +28,7 @@ static const char verTag[] __attribute__((used)) = "$VER: " LIB_IDSTRING("brotli
 static struct SignalSemaphore lock;           /* for opening the packer */
 static struct Library *EncBase;
 static const struct brotlienc_api *volatile enc;
+static volatile BOOL gaveUp;                  /* until the last user closes the library */
 
 static const struct brotlienc_api *askEncoder(struct Library *base)
 {
@@ -40,12 +42,14 @@ static const struct brotlienc_api *askEncoder(struct Library *base)
     return result;
 }
 
-/* The packer, or NULL if it is missing or from another release. */
+/* The packer, or NULL if it is missing, from another release, or for a better CPU. The
+ * next call tries again, as there may be more memory then. Not on a 68000 or 68010: the
+ * released packer needs a 68020, and would be loaded each time only to refuse. */
 static const struct brotlienc_api *encoder(void)
 {
-    if (!enc) {
+    if (!enc && !gaveUp) {
         ObtainSemaphore(&lock);
-        if (!enc) {
+        if (!enc && !gaveUp) {
             struct Library *base = OpenLibrary((CONST_STRPTR)BROTLIENC_NAME, LIB_VERSION);
             if (base) {
                 const struct brotlienc_api *api = askEncoder(base);
@@ -56,6 +60,7 @@ static const struct brotlienc_api *encoder(void)
                     CloseLibrary(base);
                 }
             }
+            if (!enc && !(SysBase->AttnFlags & AFF_68020)) gaveUp = TRUE;
         }
         ReleaseSemaphore(&lock);
     }
@@ -121,11 +126,12 @@ size_t BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDiction
 /* The last user closes the packer too, so that both can go when memory is short. */
 static BPTR LibClose(struct BroLibBase *base __asm("a6"))
 {
-    if (base->lib.lib_OpenCnt == 1 && EncBase) {
+    if (base->lib.lib_OpenCnt == 1) {
         struct Library *old = EncBase;
         enc = NULL;
         EncBase = NULL;
-        CloseLibrary(old);
+        gaveUp = FALSE;
+        if (old) CloseLibrary(old);
     }
     return broLibClose(base);
 }

@@ -4,7 +4,7 @@ Uploader:     simond@irrelevant.org (Simon Dick)
 Type:         util/libs
 Version:      1.0
 Architecture: m68k-amigaos >= 2.0
-Requires:     68020 or better
+Requires:     68020 or better for packing
 Distribution: Aminet
 
 Brotli is what many web servers use to make pages, scripts and style sheets
@@ -17,12 +17,14 @@ shared library, for programs that need to unpack such data. It can also pack.
   brotlienc.library (640 KB), that is only needed and loaded for packing.
 - No FPU and no maths library are needed, and a 4 KB stack is enough.
 
-An A1200 with fast memory unpacks about 115 KB of a web page a second (from
-an emulator). That takes 60 to 400 KB of memory for most pages.
+An A1200 with fast memory unpacks about 115 KB of a web page a second, and an
+A500 with fast memory about 30 (from an emulator). That takes 60 to 400 KB of
+memory for most pages.
 
-It needs a 68020 or better; the 68060 is fine. README.txt says how to install
-it. The Bench directory has a benchmark: results from real machines are very
-welcome.
+Unpacking works on any CPU: there is a version for the 68020 and up, the
+68060 included, and one for the 68000. Packing needs a 68020 or better.
+README.txt says how to install it. The Bench directory has a benchmark:
+results from real machines are very welcome.
 
 Not tested on a real Amiga yet: all testing and every speed given is from
 emulators (volamos and Copperline), the Kickstart 3.2 ROM included. Kickstart

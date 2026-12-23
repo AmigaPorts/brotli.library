@@ -10,6 +10,7 @@
 
 #ifdef __amigaos__
 #include <exec/execbase.h>
+#include <exec/memory.h>
 #include <proto/exec.h>
 #include <proto/brotli.h>
 #include "version.h"
@@ -274,9 +275,22 @@ static void test_dictionary(void)
 }
 
 #ifdef __amigaos__
-/* No packer: everything about it fails, and nothing crashes. */
+static struct Library *loaded(const char *name)
+{
+    struct Library *lib;
+    Forbid();
+    lib = (struct Library *)FindName(&SysBase->LibList, (CONST_STRPTR)name);
+    Permit();
+    return lib;
+}
+
+/* No packer: everything about it fails, and nothing crashes or stays in memory. The
+ * first try may leave something of the system's behind, so it does not count. AROS
+ * loses 8 KB each time a file is too large to load. */
 static void test_missing(void)
 {
+    ULONG before = 0;
+    int i;
     size_t c = CAP, avail = N, room = CAP;
     const uint8_t *in = src;
     uint8_t *to = cmp;
@@ -292,6 +306,14 @@ static void test_missing(void)
     CHECK(!BrotliEncoderAttachPreparedDictionary(NULL, NULL) && !BrotliEncoderGetPreparedDictionarySize(NULL));
     BrotliEncoderDestroyInstance(NULL);
     BrotliEncoderDestroyPreparedDictionary(NULL);
+    for (i = 0; i < 4; i++) {
+        CloseLibrary(BrotliBase);
+        BrotliBase = OpenLibrary((CONST_STRPTR)"brotli.library", LIB_VERSION);
+        NEED(BrotliBase);
+        CHECK(!BrotliEncoderVersion() && !BrotliEncoderVersion() && !loaded("brotlienc.library"));
+        if (!i) before = AvailMem(MEMF_ANY);
+    }
+    CHECK(AvailMem(MEMF_ANY) + 40000 > before);
 }
 
 /* d2-d7 and a2-a6 must survive a call. */
@@ -317,15 +339,6 @@ static int registers_kept(void)
         : "=m" (before), "=m" (after) : "m" (args), "i" (sizeof known)
         : "d0", "d1", "a0", "a1", "memory", "cc");
     return size == sizeof KNOWN - 1 && !memcmp(before, after, sizeof before);
-}
-
-static struct Library *loaded(const char *name)
-{
-    struct Library *lib;
-    Forbid();
-    lib = (struct Library *)FindName(&SysBase->LibList, (CONST_STRPTR)name);
-    Permit();
-    return lib;
 }
 
 static void test_base(void)

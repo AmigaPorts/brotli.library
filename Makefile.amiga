@@ -1,7 +1,8 @@
 # brotli.library, brotlienc.library and their tests, with GCC 16.2. Run it in the
 # amiga-dev container with tools/amiga-make, or where the toolchain is installed.
 AMIGA    ?= $(firstword $(wildcard /opt/amiga-16.2 /opt/m68k-amigaos-gcc-16.2))
-# 68020 is what is released. 68000 also works, but is slow.
+# Released: both libraries for the 68020, and brotli.library for the 68000. The packer
+# also works on a 68000, but is too slow and large.
 CPU      ?= 68020
 VOLAMOS  ?= volamos
 include sources.mk
@@ -170,10 +171,12 @@ INC      = $(DIST)/Developer/include
 .PHONY: dist test-dist
 dist:
 	$(MAKE) -f Makefile.amiga CPU=68020 all
+	$(MAKE) -f Makefile.amiga CPU=68000 build/amiga-68000/brotli.library build/amiga-68000/test_corpus
 	rm -rf build/dist
-	mkdir -p $(INC)/brotli $(INC)/clib $(INC)/inline $(INC)/proto $(DIST)/Developer/sfd $(DIST)/Developer/autodocs $(DIST)/Docs $(DIST)/Bench $(DIST)/Libs $(DIST)/Example
+	mkdir -p $(INC)/brotli $(INC)/clib $(INC)/inline $(INC)/proto $(DIST)/Developer/sfd $(DIST)/Developer/autodocs $(DIST)/Docs $(DIST)/Bench $(DIST)/Libs/68000 $(DIST)/Example
 	for lib in brotli.library brotlienc.library; do \
 	  $(AMIGA)/bin/m68k-amigaos-strip -o $(DIST)/Libs/$$lib build/amiga-68020/$$lib || exit 1; done
+	$(AMIGA)/bin/m68k-amigaos-strip -o $(DIST)/Libs/68000/brotli.library build/amiga-68000/brotli.library
 	cp build/amiga-68020/bench tests/bench.dat release/BENCH.txt $(DIST)/Bench/
 	cp tests/bench.dat.LICENSE $(DIST)/LICENSE-ZSTD
 	cp library/include/brotli_amiga.h $(INC)/
@@ -204,6 +207,13 @@ test-dist: dist
 	for t in test_library test_cxx test_tasks "test_corpus CORPUS:" "unbrotli CORPUS:text-9.br WORK:nine.txt" "bench QUICK"; do \
 	  $(VOLAMOS) --cpu 68020 --stack 4096 --libs-dir . -V WORK:. -V CORPUS:$(CURDIR)/tests/corpus --cwd WORK: $$t || exit 1; done && \
 	$(VOLAMOS) --cpu 68000 --libs-dir . -V WORK:. --cwd WORK: test_oldcpu
+	@# The 68000 unpacker beside the 68020 packer: on a 68000 as if there were none, and
+	@# on a 68020 all of it.
+	cd $(UNPACKED)/Libs && mkdir old && cp 68000/brotli.library brotlienc.library test_library unbrotli $(CURDIR)/build/amiga-68000/test_corpus old/
+	cd $(UNPACKED)/Libs/old && old="$(VOLAMOS) --stack 4096 --libs-dir . -V WORK:. -V CORPUS:$(CURDIR)/tests/corpus --cwd WORK:" && \
+	$$old --cpu 68000 test_library missing && $$old --cpu 68000 test_corpus CORPUS: unpack && \
+	$$old --cpu 68000 unbrotli CORPUS:text-9.br WORK:nine.txt && cmp nine.txt ../nine.txt && \
+	$$old --cpu 68020 test_library
 
 clean:
 	rm -rf build

@@ -24,7 +24,9 @@ says how, and how to send the results. It takes a minute or two.
 | A4000, 68060 50 MHz, 16 MB fast | 213 | 187 | 106 | 34 | 357 |
 | Space saved | 57.2% | 58.4% | 61.4% | 64.7% | |
 
-These run Copperline's AROS ROM.
+These run Copperline's AROS ROM. An A500 with 8 MB of fast memory unpacks this data at 13
+to 15 KB/s. The packer, built for a 68000, packs at 4.2 KB/s there at quality 0 and 2.8 at
+quality 2, which is why it is not released.
 
 ## volamos, with the memory times of real cards
 
@@ -41,12 +43,16 @@ gzip, and unpacked in pieces of 4 KB. The files are not in the source.
 
 | Machine | gzip (zlib), KB/s | Brotli, KB/s |
 |---|---:|---:|
+| A500, 68000 7 MHz, 68000 build | 29 | 30 |
 | A1200, 68EC020 14 MHz | 149 | 115 |
 | 68040 25 MHz | 464 | 572 |
 | 68060 50 MHz | 2025 | 2190 |
 
 The Brotli files were 13% smaller. Brotli needed 60 to 390 KB of memory for most of
 them and 1.1 MB for a page of 700 KB; gzip needs 38 KB for any.
+
+All of these machines have fast memory. On the A500 a page of 27 KB takes a second and
+one of 233 KB seven seconds, with either.
 
 ## Memory for packing
 
