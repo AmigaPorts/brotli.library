@@ -3,11 +3,12 @@
 #   tools/crosstools cmake --preset amiga
 # The repository has the same path inside, so that ctest also works outside.
 #
-# In spite of its name the image has GCC 16.2. It is fixed to one build because newer
-# compilers call floating point functions by other names than core/softfp.c has. After a
-# change of image delete build/amiga, as Ninja does not notice another compiler.
+# The image is fixed to one build, so that the compiler changes only when this file does.
+# Before a change, time the libraries and see that the build still passes
+# cmake/check_map.cmake. Then delete build/amiga, as Ninja does not notice another
+# compiler.
 set -eu
-IMAGE="${CROSSTOOLS_IMAGE:-amigadev/crosstools:m68k-amigaos-gcc10@sha256:4dc979551c4a58a115beeaa3f4b3513f62395e63aee9a155d777a11ea5e176c3}"
+IMAGE="${CROSSTOOLS_IMAGE:-amigadev/crosstools:m68k-amigaos@sha256:d380691c6d2863f8b718b45945554f327d4a361dce9a98fb7df6b11e5e370b4d}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # So that the files belong to the user. Without root, Docker sees to that itself.
 user="--user $(id -u):$(id -g)"
