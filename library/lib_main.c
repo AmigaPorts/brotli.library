@@ -123,17 +123,24 @@ size_t BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDiction
     CALL(GetPreparedDictionarySize(d), 0);
 }
 
-/* The last user closes the packer too, so that both can go when memory is short. */
+/* The last user closes the packer too, so that both can go when memory is short. If
+ * another task gets in between and opens it again, "while" closes that one: it was not
+ * the last user, as this one is still counted. exec calls this under Forbid(), but not
+ * every emulation of it does. */
 static BPTR LibClose(struct BroLibBase *base __asm("a6"))
 {
-    if (base->lib.lib_OpenCnt == 1) {
+    BPTR seg;
+    Forbid();
+    while (base->lib.lib_OpenCnt == 1 && EncBase) {
         struct Library *old = EncBase;
         enc = NULL;
         EncBase = NULL;
-        gaveUp = FALSE;
-        if (old) CloseLibrary(old);
+        CloseLibrary(old);
     }
-    return broLibClose(base);
+    if (base->lib.lib_OpenCnt == 1) gaveUp = FALSE;
+    seg = broLibClose(base);
+    Permit();
+    return seg;
 }
 
 static struct Library *LibInit(struct BroLibBase *base __asm("d0"), BPTR seg __asm("a0"),

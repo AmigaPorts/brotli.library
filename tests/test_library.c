@@ -385,6 +385,47 @@ static void test_expunge(void)
         NEED(BrotliBase);
     }
 }
+
+/* The last user closes the packer. If another task uses the library just then, it opens
+ * the packer again, and that must not stay open. Here CloseLibrary() is that task. */
+static struct Library *watched;
+static APTR closeOld;
+
+static void close_original(struct Library *lib)
+{
+    register struct Library *a1 __asm("a1") = lib;
+    register struct ExecBase *a6 __asm("a6") = SysBase;
+    register APTR a0 __asm("a0") = closeOld;
+    __asm volatile ("jsr (%1)" : "+r" (a1), "+a" (a0) : "r" (a6) : "d0", "d1", "cc", "memory");
+}
+
+static void close_patch(struct Library *lib __asm("a1"))
+{
+    if (lib && lib == watched) {
+        struct Library *b;
+        watched = NULL;
+        b = OpenLibrary((CONST_STRPTR)"brotli.library", LIB_VERSION);
+        CHECK(b == BrotliBase && BrotliEncoderVersion());
+        if (b) close_original(b);
+    }
+    close_original(lib);
+}
+
+static void test_close(void)
+{
+    struct Library *enc;
+    CHECK(pack(1, 1000));
+    enc = watched = loaded("brotlienc.library");
+    NEED(enc);
+    Forbid();
+    closeOld = SetFunction((struct Library *)SysBase, -414, (APTR)close_patch);
+    CloseLibrary(BrotliBase);
+    SetFunction((struct Library *)SysBase, -414, closeOld);
+    CHECK(!watched && !enc->lib_OpenCnt);
+    Permit();
+    BrotliBase = OpenLibrary((CONST_STRPTR)"brotli.library", LIB_VERSION);
+    CHECK(BrotliBase != NULL);
+}
 #endif
 
 /* Every quality, each after its size. */
@@ -430,7 +471,7 @@ int main(int argc, char **argv)
 #ifdef __amigaos__
             test_base();
             if (missing) test_missing();
-            else test_expunge();
+            else { test_expunge(); if (BrotliBase) test_close(); }
             if (!BrotliBase) return 20;
 #endif
             test_unpacking();

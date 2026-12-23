@@ -40,6 +40,14 @@ static void child(void)
     int id, round, ok = mem != NULL;
     Forbid(); id = started++; Permit();
     for (round = 0; round < ROUNDS && ok; round++) ok = one(mem, id, round);
+    /* In quick succession, so that one opens the packer while another closes it. */
+    for (round = 0; round < 200 && ok; round++) {
+        struct Library *lib = OpenLibrary((CONST_STRPTR)"brotli.library", 1);
+        if (!lib) { ok = 0; break; }
+        ok = BrotliEncoderVersion() != 0;
+        CloseLibrary(lib);
+        if (round % 16 == id) Delay(1);
+    }
     if (mem) FreeMem(mem, 3 * SIZE + 1000);
     Forbid();                          /* until this process has ended */
     good += ok;
