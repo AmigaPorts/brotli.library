@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run a command in the crosstools container, the image CI uses.
+#   tools/crosstools cmake --preset amiga
+# The repository has the same path inside, so that ctest also works outside.
+set -eu
+IMAGE="${CROSSTOOLS_IMAGE:-amigadev/crosstools:m68k-amigaos}"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+exec docker run --rm -v "$REPO:$REPO" -w "$REPO" "$IMAGE" "$@"

@@ -37,7 +37,7 @@ To update:
   `BrotliEncoderCompress()` does.
 - Change the Brotli version in the readmes and docs.
 - Run all the tests. If only `tests/corpus/packed.txt` differs, because packing gives
-  other bytes than before, `test_corpus tests/corpus/ make` (in `build/host-*`)
+  other bytes than before, `test_corpus tests/corpus/ make` (in `build/host`)
   makes it again. Leave the other files there: they must stay readable.
 '''
 

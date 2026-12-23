@@ -41,16 +41,38 @@ is. Brotli's own files, in `upstream/`, are unmodified.
 
 ## Building
 
-    make test                          # the portable parts, on the host
-    make asan                          # the same with memory checking
-    tools/amiga-make test              # the Amiga build and its tests, in a container
+The build uses CMake 3.21 or later and Ninja. On the host it builds and tests the portable
+parts:
 
-The Amiga build needs Docker. The libraries end up in `build/amiga-68020`. They run on
-a 68020, 68030, 68040 and 68060, and do not open on anything older. `CPU=68000` builds
-for a 68000, in `build/amiga-68000`. Of that build only `brotli.library` is released: its
-packer passes the tests, but is too slow and large to be of use.
+    cmake --preset host
+    cmake --build --preset host
+    ctest --preset host
 
-    tools/amiga-make test-dist         # build/dist/brotli_library.lha, tested
+The preset `asan` does the same with memory checking.
+
+The Amiga libraries need a cross compiler, GCC 16.2. `tools/crosstools` runs a command in
+AmigaPorts' `amigadev/crosstools` container, which has it, and needs Docker:
+
+    tools/crosstools cmake --preset amiga
+    tools/crosstools cmake --build --preset amiga
+    ctest --preset amiga -j 8
+
+The tests run outside the container. They need the host build above and
+[volamos](https://github.com/sidick/volamos) 0.28 or later. With a toolchain of your own,
+leave out `tools/crosstools` and give the first command `--toolchain`, with a file from
+[AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains).
+
+The libraries end up in `build/amiga/68020` and `build/amiga/68000`. The first run on a
+68020, 68030, 68040 and 68060, and do not open on anything older. Of the 68000 build only
+`brotli.library` is released: its packer passes the tests, but is too slow and large to be
+of use.
+
+This makes the release archive, `build/amiga/dist/brotli_library.lha`, and tests it:
+
+    tools/crosstools cmake --build --preset dist
+    tools/crosstools cmake -G Ninja -S tests/dist -B build/dist-test
+    tools/crosstools cmake --build build/dist-test
+    ctest --test-dir build/dist-test -j 8
 
 The tests include the fixed files in `tests/corpus`: good and damaged files, made with
 the `brotli` command, and what packing must give.
