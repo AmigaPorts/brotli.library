@@ -11,10 +11,11 @@ FLAGS = $(CFLAGS) $(BROINC) -Wno-unknown-warning-option -ffp-contract=off
 OBJS = $(patsubst upstream/%.c,$(B)/%.o,$(COMMON) $(DEC) $(ENC)) $(addprefix $(B)/,brocore.o brolog.o bropack.o)
 
 .PHONY: test asan clean
-test: $(B)/test_softfp $(B)/test_core $(B)/host_client
+test: $(B)/test_softfp $(B)/test_core $(B)/host_client $(B)/test_corpus
 	$(B)/test_softfp
 	$(B)/test_core
 	$(B)/host_client
+	$(B)/test_corpus tests/corpus/
 # In a directory of its own, so that it does not mix with the normal build. Brotli adds
 # to a NULL pointer before it checks for lack of memory, which is harmless.
 asan:
@@ -30,6 +31,8 @@ $(B)/test_softfp: tests/test_softfp.c core/softfp.c $(B)/brolog.o
 $(B)/test_core: tests/test_core.c $(OBJS)
 	$(CC) $(FLAGS) -o $@ $< $(OBJS)
 $(B)/host_client: tests/test_library.c $(OBJS)
+	$(CC) $(FLAGS) -o $@ $< $(OBJS)
+$(B)/test_corpus: tests/test_corpus.c $(OBJS)
 	$(CC) $(FLAGS) -o $@ $< $(OBJS)
 clean:
 	rm -rf build

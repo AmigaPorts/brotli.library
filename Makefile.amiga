@@ -35,8 +35,8 @@ GENERATED = $(GEN)/gates.c $(GEN)/gateproto.h $(GEN)/functable.inc \
 # A packer that says it is from another release, for the tests.
 OTHER    = $(B)/other/brotlienc.library
 
-.PHONY: all test test-library clean FORCE
-all: $(B)/brotli.library $(B)/brotlienc.library $(B)/test_library $(B)/test_cxx $(B)/test_oldcpu $(B)/test_tasks $(OTHER)
+.PHONY: all test test-library test-corpus clean FORCE
+all: $(B)/brotli.library $(B)/brotlienc.library $(B)/test_library $(B)/test_cxx $(B)/test_oldcpu $(B)/test_tasks $(B)/test_corpus $(B)/bench $(B)/unbrotli $(OTHER)
 
 GATE = --gateprefix=gate_ --libarg=none
 $(GEN)/gates.c:              MODE = gatestubs $(GATE)
@@ -106,9 +106,16 @@ $(B)/test_library: tests/test_library.c $(GENERATED) $(AHEADERS)
 $(B)/test_cxx: tests/test_cxx.cpp $(GENERATED) $(AHEADERS)
 	@mkdir -p $(@D)
 	$(AMIGA)/bin/m68k-amigaos-g++ $(filter-out -Wno-vla-parameter,$(CFLAGS)) -o $@ $<
-$(B)/test_tasks: tests/test_tasks.c $(GENERATED) $(AHEADERS)
+$(B)/test_tasks $(B)/test_corpus: $(B)/%: tests/%.c $(GENERATED) $(AHEADERS)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $<
+$(B)/unbrotli: examples/unbrotli.c $(GENERATED) $(AHEADERS)
+	@mkdir -p $(@D)
+	$(CC) -O2 -m68000 -msoft-float -Wall -Wextra $(filter -I%,$(CFLAGS)) -o $@ $<
+# Always for the 68000, so that it runs anywhere. See tools/bench.py.
+$(B)/bench: tests/bench.c $(GENERATED) $(AHEADERS)
+	@mkdir -p $(@D)
+	$(CC) -O2 -m68000 -msoft-float -Wall -Wextra $(filter -I% -D% -Wno%,$(CFLAGS)) -o $@ $<
 $(B)/test_oldcpu: tests/test_oldcpu.c
 	@mkdir -p $(@D)
 	$(CC) -O2 -m68000 -msoft-float -Wall -Wextra -o $@ $<
@@ -119,7 +126,7 @@ VOL = $(VOLAMOS) --cpu $(RUN_CPU) --libs-dir . -V WORK:. --cwd WORK:
 # A 4 KB caller stack, memory checking, and files exchanged with the host build.
 RUN = cd $(B) && $(VOL) --stack 4096 --sanitize --sanitize-lowmem --sanitize-wild --dirty-heap
 HOST = build/host-$(shell uname -s)
-test: test-library
+test: test-library test-corpus
 test-library: all $(HOST)/host_client
 	tests/check_vectors.py $(SFD) tests/test_library.c
 	$(RUN) test_library
@@ -140,6 +147,14 @@ test-library: all $(HOST)/host_client
 ifneq ($(CPU),68000)
 	cd $(B) && $(VOLAMOS) --cpu 68000 --libs-dir . -V WORK:. --cwd WORK: test_oldcpu
 endif
+# The fixed files in tests/corpus, made by tools/make_corpus.py, and the example.
+CORPUS = -V CORPUS:$(CURDIR)/tests/corpus
+test-corpus: all
+	$(RUN) $(CORPUS) test_corpus CORPUS:
+	$(RUN) $(CORPUS) unbrotli CORPUS:text-9.br WORK:nine.txt
+	$(RUN) $(CORPUS) unbrotli CORPUS:text-1.br WORK:one.txt
+	cmp $(B)/nine.txt $(B)/one.txt
+	cd $(B) && $(VOL) $(CORPUS) unbrotli CORPUS:cut-data.br WORK:cut.txt; test $$? = 20
 $(HOST)/host_client: FORCE
 	$(MAKE) -f Makefile $@ CC=cc CFLAGS=-O2
 FORCE:
