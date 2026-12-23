@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Core on the host
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test
+      - run: make asan
+
+  amiga:
+    name: ${{ matrix.cpu }} build on a ${{ matrix.run }}, under volamos
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not released, but kept working: it checks alignment and byte order too.
+          - { cpu: '68000', run: '68000' }
+          - { cpu: '68020', run: '68020' }
+          # The 68020 build must also run on a 68040 and a 68060.
+          - { cpu: '68020', run: '68040' }
+          - { cpu: '68020', run: '68060' }
+    # The image tools/amiga-make uses. Keep the two in step.
+    container: ghcr.io/sidick/amiga-dev:2
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -f Makefile.amiga CPU=${{ matrix.cpu }} RUN_CPU=${{ matrix.run }} test
+      - if: matrix.run == '68020'
+        run: make -f Makefile.amiga test-dist
+      - if: matrix.run == '68020'
+        uses: actions/upload-artifact@v7
+        with:
+          name: brotli_library
+          path: |
+            build/dist/brotli_library.lha
+            build/dist/brotli_library.readme
+      - if: matrix.cpu == matrix.run
+        uses: actions/upload-artifact@v7
+        with:
+          name: brotli-${{ matrix.cpu }}
+          path: |
+            build/amiga-${{ matrix.cpu }}/brotli.library
+            build/amiga-${{ matrix.cpu }}/brotlienc.library
+            build/gen/brotli.doc

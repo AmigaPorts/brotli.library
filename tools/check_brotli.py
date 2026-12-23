@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Is there a newer Brotli release than the one in upstream/?
+
+usage: tools/check_brotli.py [--create] [--releases FILE]
+
+Needs gh. Prints the title and text of an issue about the newest release, if it is
+newer than ours. --create opens that issue, unless there is one with the same
+title and the label "enhancement", open or closed. Only maintainers can set labels,
+so nobody else can keep the issue from being opened. --releases reads a saved answer from GitHub's API.
+It fails if it cannot read the releases or our own is not among them, so that a
+change over there does not look like "nothing new"."""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+UPSTREAM = 'google/brotli'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+BODY = '''Brotli {new} has been released. We have {ours}.
+
+[Release notes]({url})
+
+To update:
+
+- Replace the files in `upstream/`, unmodified, and the version, commit and SHA-256 in
+  `upstream/VERSION`. Change `BROTLI_VERSION_TEXT` and `BROTLI_VERSION_CHECK` in
+  `library/version.h`, and the version in `tests/test_library.c`.
+- Without new functions, raise `LIB_REVISION` in `library/version.h`. With new ones,
+  raise `LIB_VERSION` and set `LIB_REVISION` to 0. Change `LIB_DATE` in both cases.
+- New functions go at the end of `library/sfd/brotli_lib.sfd`, under a
+  `==version` equal to the new `LIB_VERSION`, and in `autodocs/brotli.txt`. The order
+  of the others is fixed. Those for packing also go in `library/brotlienc.h`.
+- See whether `core/bropack.c` is still needed, and still does what
+  `BrotliEncoderCompress()` does.
+- Change the Brotli version in the readmes and docs.
+- Run all the tests. If only `tests/corpus/packed.txt` differs, because packing gives
+  other bytes than before, `test_corpus tests/corpus/ make` (in `build/host-*`)
+  makes it again. Leave the other files there: they must stay readable.
+'''
+
+
+def gh(*args):
+    return subprocess.run(('gh',) + args, check=True, stdout=subprocess.PIPE, text=True, cwd=ROOT).stdout
+
+
+def dotted(version):
+    return '.'.join(map(str, version))
+
+
+def our_version():
+    with open(f'{ROOT}/upstream/common/version.h') as f:
+        text = f.read()
+    return tuple(int(re.search(rf'^#define BROTLI_VERSION_{part}\s+(\d+)\s*$', text, re.M)[1])
+                 for part in ('MAJOR', 'MINOR', 'PATCH'))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--create', action='store_true')
+    p.add_argument('--releases')
+    a = p.parse_args()
+
+    if a.releases:
+        with open(a.releases) as f:
+            releases = json.load(f)
+    else:
+        releases = json.loads(gh('api', f'repos/{UPSTREAM}/releases?per_page=100'))
+    ours = our_version()
+    known, found = False, {ours: None}
+    for r in releases:
+        m = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)', r['tag_name'])
+        if m and not r['draft']:
+            version = tuple(map(int, m.groups()))
+            known = known or version == ours
+            if not r['prerelease']:
+                found[version] = r['html_url']
+    if not known:
+        sys.exit(f'check_brotli: Brotli {dotted(ours)}, which we have, is not among the releases of {UPSTREAM}')
+    new = max(found)
+    if new == ours:
+        print(f'Brotli {dotted(ours)} is the newest')
+        return
+
+    title = f'Update to Brotli {dotted(new)}'
+    body = BODY.format(new=dotted(new), ours=dotted(ours), url=found[new])
+    if not a.create:
+        print(f'{title}\n\n{body}')
+        return
+    issues = json.loads(gh('issue', 'list', '--state', 'all', '--label', 'enhancement',
+                           '--limit', '10000', '--json', 'title,url,state'))
+    for i in issues:
+        if i['title'] == title:
+            print(f'there is an issue for Brotli {dotted(new)}: {i["url"]}')
+            return
+    for i in issues:
+        if i['state'] == 'OPEN' and re.fullmatch(r'Update to Brotli [\d.]+', i['title']):
+            body += f'\nThis replaces {i["url"]}\n'
+    print(gh('issue', 'create', '--title', title, '--body', body, '--label', 'enhancement').strip())
+
+
+if __name__ == '__main__':
+    main()

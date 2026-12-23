@@ -1,0 +1,698 @@
+Text for brotli.doc. tools/make_autodoc.py adds the prototypes and registers.
+
+== --background--
+brotli.library is Brotli, by the Brotli Authors at Google, as a shared
+library. Web servers use Brotli for pages, scripts and style sheets
+("Content-Encoding: br"), and WOFF2 fonts are packed with it. On such text
+it makes smaller files than gzip, as it has a dictionary of common words
+built in. The library is meant above all for unpacking. It can also pack:
+see --packing--.
+
+One call    BrotliDecoderDecompress() unpacks a buffer in memory, if you
+            know how large the result can be. BrotliEncoderCompress()
+            packs one.
+
+Streams     Data goes in and out in pieces of any size. See --streams--,
+            and --http-- for a page from a web server.
+
+These are the functions of Brotli's decode.h and encode.h, unchanged. The
+three of shared_dictionary.h are not in the library, as nothing else in
+Brotli takes what they make.
+
+Brotli data has no name, no size, no mark at its start and no checksum. A
+program must know that it is Brotli, and damage can go unnoticed.
+
+VERSIONS
+    Open the library with the version from which the functions you need
+    exist: "(V1)" after a function's name means version 1. The library's
+    version is its own and says nothing about Brotli's. For that, see
+    BrotliDecoderVersion().
+
+INCLUDES
+    <proto/brotli.h> declares the functions and BrotliBase. The types and
+    constants are in Brotli's own headers, brotli/decode.h and
+    brotli/encode.h; they need a compiler with stdint.h. size_t,
+    enumerations and BROTLI_BOOL are 32 bits wide.
+
+TASKS
+    Any number of tasks can use the library at once. A decoder or an
+    encoder must only be used by one task at a time. For unpacking the
+    functions make no DOS calls, so tasks that are not processes can use
+    them. They must not be called from interrupts.
+
+STACK
+    A stack of 4096 bytes is enough. Unpacking takes less than 500 bytes.
+    Packing gets a stack of its own from the library.
+
+EXAMPLE
+    struct Library *BrotliBase = OpenLibrary("brotli.library", 1);
+
+    if (BrotliBase) {
+        size_t length = sizeof page;
+
+        if (BrotliDecoderDecompress(size, data, &length, page) ==
+            BROTLI_DECODER_RESULT_SUCCESS)
+            Write(out, page, length);
+        CloseLibrary(BrotliBase);
+    }
+
+== --streams--
+Unpacking in pieces takes a decoder, from BrotliDecoderCreateInstance(). It
+is good for one stream of data. Four variables belong to the program, and
+the library moves them on:
+
+    next_in, available_in     the next input, and how many bytes there are
+    next_out, available_out   where output goes, and how much room is left
+
+BrotliDecoderDecompressStream() does as much as it can, and says what it
+needs. Unpack a file:
+
+    BrotliDecoderState *s = BrotliDecoderCreateInstance(NULL, NULL, NULL);
+    BrotliDecoderResult r = BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT;
+    const uint8_t *next_in;
+    size_t avail_in = 0;
+
+    while (s && r != BROTLI_DECODER_RESULT_SUCCESS) {
+        uint8_t *next_out = outbuf;
+        size_t avail_out = sizeof outbuf;
+        LONG n;
+
+        if (r == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) {
+            if ((n = Read(in, inbuf, sizeof inbuf)) <= 0) break;
+            next_in = inbuf;            /* n is 0: the file is cut short */
+            avail_in = n;
+        }
+        r = BrotliDecoderDecompressStream(s, &avail_in, &next_in,
+            &avail_out, &next_out, NULL);
+        if (r == BROTLI_DECODER_RESULT_ERROR) break;
+        n = sizeof outbuf - avail_out;
+        if (Write(out, outbuf, n) != n) break;      /* disk full */
+    }
+    BrotliDecoderDestroyInstance(s);
+    /* All went well only if r is BROTLI_DECODER_RESULT_SUCCESS and
+       the last Write() did not fail. */
+
+The output buffer can be left out: see BrotliDecoderTakeOutput() and
+--http--.
+
+== --http--
+A web server sends Brotli data only if the request has a line that allows
+it, and the answer then has one that says so:
+
+    Accept-Encoding: br, gzip
+    Content-Encoding: br
+
+Most servers and browsers use it only over HTTPS. If the answer also has
+"Transfer-Encoding: chunked", take the chunks apart first.
+
+The data can be unpacked as it arrives, so that a program can show the
+start of a page before the rest is there. This takes one piece, of any
+size, and passes on all that can be made of it, without a buffer of its
+own:
+
+    /* 1: complete, 0: more must come, -1: an error */
+    int piece(BrotliDecoderState *s, const UBYTE *data, ULONG size)
+    {
+        const uint8_t *in = data;
+        size_t avail = size;
+        BrotliDecoderResult r;
+
+        do {
+            size_t none = 0, n = 0;
+            const uint8_t *p;
+
+            r = BrotliDecoderDecompressStream(s, &avail, &in,
+                &none, NULL, NULL);
+            p = BrotliDecoderTakeOutput(s, &n);
+            if (n) show(p, n);
+        } while (r == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT);
+
+        return r == BROTLI_DECODER_RESULT_SUCCESS ? 1 :
+            r == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT ? 0 : -1;
+    }
+
+    BrotliDecoderState *s = BrotliDecoderCreateInstance(NULL, NULL, NULL);
+    int done = s ? 0 : -1;
+
+    while (!done && (n = recv(sock, buffer, sizeof buffer, 0)) > 0)
+        done = piece(s, buffer, n);
+    BrotliDecoderDestroyInstance(s);
+
+If done is still 0 at the end, the page is cut short. The program
+unbrotli.c, which comes with the library, is this with files.
+
+Anyone can run a web server, so a program should limit how much it accepts:
+a few hundred bytes can unpack to many megabytes. See --memory--.
+
+== --packing--
+The packer is a file of its own, brotlienc.library, four times as large as
+brotli.library. Programs never open it themselves. brotli.library does, the
+first time one of the functions whose names start with BrotliEncoder is
+called, and closes it when the last program closes brotli.library. So
+
+- the first of these calls loads 640 KB from disk. It must come from a
+  process, as OpenLibrary() does.
+- it can fail. brotlienc.library may not be installed, may be from
+  another release than brotli.library, or there may not be enough memory.
+  Then BrotliEncoderCreateInstance() returns NULL, BrotliEncoderCompress()
+  returns BROTLI_FALSE and BrotliEncoderVersion() returns 0. The next call
+  tries again.
+
+A program that packs can ask at its start:
+
+    if (!BrotliEncoderVersion())
+        Printf("Packing needs brotlienc.library.\n");
+
+A program that only unpacks never loads it, and works without it.
+
+It needs Kickstart 2.0.
+
+QUALITY AND WINDOW
+    The quality goes from 0, fast, to 11, small. The window is how far
+    back the packer can find repeated data. It is given as a power of two,
+    called lgwin: 17 for 128 KB, 22 for 4 MB. BROTLI'S DEFAULTS, QUALITY
+    11 AND WINDOW 22, ARE NOT FOR AN AMIGA. Always set both. Memory for
+    packing 128 KB with a window of 128 KB, and the speed on two 25 MHz
+    machines:
+
+        Quality  Memory   Space saved   68040       68030
+        0        0.4 MB   57%           125 KB/s    52 KB/s
+        2        0.9 MB   61%            70 KB/s    25 KB/s
+        5        2.7 MB   65%            25 KB/s    11 KB/s
+        6        4.0 MB   65%
+        7         10 MB
+        8         18 MB
+        9         35 MB   65%
+        11        11 MB   69%           0.3 KB/s
+
+    The speeds are from an emulator. With a window of 4 MB, qualities 2 to
+    9 need at least 8 MB more for data of that size. A window larger than
+    the data is of little use.
+
+STACK AND CALLBACKS
+    Packing runs on a stack of 10 KB that the library allocates for each
+    call. Functions of yours that it calls, for memory, run on that stack
+    too. Compile them without stack checking.
+
+== --memory--
+UNPACKING
+    A decoder takes 60 KB to 400 KB for most web pages. Most of it is the
+    window, the part of the output that later data can refer to. It grows
+    with the data, up to the window the data was packed with, which can be
+    16 MB. A page of 700 KB took 1.1 MB.
+
+    Brotli has no limit to set. To have one, give
+    BrotliDecoderCreateInstance() your own functions for memory, and let
+    yours return NULL when it is enough. The decoder then stops with an
+    error.
+
+YOUR OWN FUNCTIONS
+    Without them the library uses AllocMem(), with MEMF_PUBLIC. Yours are
+    called with their arguments on the stack, as C compilers do, and only
+    from the task that called the library:
+
+        void *my_alloc(void *opaque, size_t size);
+        void my_free(void *opaque, void *address);
+
+    opaque is what you gave with them. my_free() must do nothing when the
+    address is NULL. The memory must be aligned to 4 bytes or more. A
+    program compiled for a small data model must load A4 in them (__saveds
+    or geta4()). Give both functions or neither.
+
+== --dictionaries--
+Data that is much like something the other side already has, such as an
+older version of a file, packs much smaller with that as a dictionary. Any
+data will do. The packer and the unpacker need the same dictionaries, in
+the same order, up to 15 of them.
+
+To pack, make it ready once with BrotliEncoderPrepareDictionary(), then
+give it to any number of encoders with
+BrotliEncoderAttachPreparedDictionary(). To unpack, use
+BrotliDecoderAttachDictionary(). The type is always
+BROTLI_SHARED_DICTIONARY_RAW. The library does not copy the data: keep it
+until all that use it are gone.
+
+This has nothing to do with the dictionary of common words, which is part
+of Brotli and always there.
+
+== BrotliDecoderVersion version
+get Brotli's version
+FUNCTION
+Returns the version of Brotli the library is built from. This is not the version
+of the library.
+RESULT
+version - 0x01002001 for 1.2.1: eight bits for the first number, and twelve each
+    for the others.
+SEE ALSO
+BrotliEncoderVersion()
+
+== BrotliDecoderDecompress result
+unpack a buffer in one call
+FUNCTION
+Unpacks Brotli data that is complete in memory.
+INPUTS
+encoded_size - how many bytes of packed data there are.
+encoded_buffer - the packed data.
+decoded_size - points to the size of decoded_buffer. Changed to the number of bytes
+    that were unpacked, also after an error.
+decoded_buffer - where the output goes.
+RESULT
+result - BROTLI_DECODER_RESULT_SUCCESS (1), or BROTLI_DECODER_RESULT_ERROR (0) if
+    the data is damaged or not complete, the output does not fit, or there is not
+    enough memory. It never returns anything else.
+NOTES
+Brotli data does not say how large the result is. If you don't know, use a decoder,
+which also tells the errors apart.
+
+Data after the end of the packed data is ignored.
+SEE ALSO
+BrotliDecoderDecompressStream(), --streams--
+
+== BrotliDecoderCreateInstance state
+make a decoder
+FUNCTION
+Makes a decoder for one stream of data. It cannot be used again for another.
+INPUTS
+alloc_func - NULL, or your function to allocate memory: see --memory--.
+free_func - NULL, or your function to free it. Give both or neither.
+opaque - passed to both functions. It can be anything.
+RESULT
+state - the decoder, or NULL if there is not enough memory.
+SEE ALSO
+BrotliDecoderDestroyInstance(), BrotliDecoderDecompressStream(), --memory--
+
+== BrotliDecoderDestroyInstance -
+free a decoder
+FUNCTION
+Frees a decoder and its memory. It can be called at any time.
+INPUTS
+state - the decoder. NULL is allowed.
+SEE ALSO
+BrotliDecoderCreateInstance()
+
+== BrotliDecoderSetParameter success
+change an option of a decoder
+FUNCTION
+Sets an option. Do this before the first data.
+INPUTS
+state - the decoder.
+param - the option:
+    BROTLI_DECODER_PARAM_DISABLE_RING_BUFFER_REALLOCATION - if 1, allocate the
+    whole window at once. By default it grows with the data, which takes less
+    memory for small data.
+    BROTLI_DECODER_PARAM_LARGE_WINDOW - if 1, accept windows over 16 MB, which are
+    not part of the standard. Such data can need up to 1 GB.
+value - the value.
+RESULT
+success - BROTLI_FALSE if there is no such option, or it is too late.
+
+== BrotliDecoderAttachDictionary success
+give a decoder a dictionary
+FUNCTION
+Adds data that the packed data refers to. Do this before the first data.
+INPUTS
+state - the decoder.
+type - BROTLI_SHARED_DICTIONARY_RAW.
+data_size - the size of the dictionary.
+data - the dictionary. Keep it until the decoder is freed.
+RESULT
+success - BROTLI_FALSE if unpacking has begun, there are 15 already, or there is
+    not enough memory.
+NOTES
+With a wrong dictionary, or none, unpacking can fail or give wrong data.
+SEE ALSO
+BrotliEncoderPrepareDictionary(), --dictionaries--
+
+== BrotliDecoderDecompressStream result
+unpack some data
+FUNCTION
+Unpacks as much as the input and the room for output allow, and moves the
+variables you point to on. See --streams-- and --http-- for examples.
+INPUTS
+state - the decoder.
+available_in - points to the number of bytes of input. Changed to what is left.
+next_in - points to the pointer to the input. It is moved on.
+available_out - points to the size of the room for output. Changed to what is left.
+    It can be 0: then use BrotliDecoderTakeOutput().
+next_out - points to the pointer to that room. It is moved on. Can be NULL if
+    there is none.
+total_out - NULL, or where to put the number of bytes unpacked since the start.
+RESULT
+result - what to do next:
+    BROTLI_DECODER_RESULT_ERROR - (0) the data is damaged, or there is not enough
+    memory: see BrotliDecoderGetErrorCode(). The decoder can only be freed.
+    BROTLI_DECODER_RESULT_SUCCESS - (1) the data is complete, and all of it has
+    been put out.
+    BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT - (2) all input is used up. There can
+    be output too.
+    BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT - (3) call it again with more room.
+NOTES
+If the input ends and the result is still BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT,
+the data is cut short.
+
+It never takes more input than it needs: after the end, next_in points to what
+follows the packed data.
+SEE ALSO
+BrotliDecoderTakeOutput(), BrotliDecoderGetErrorCode(), --streams--
+
+== BrotliDecoderHasMoreOutput more
+is there output to take?
+FUNCTION
+Tells whether the decoder has output that you have not taken yet.
+INPUTS
+state - the decoder.
+RESULT
+more - BROTLI_TRUE or BROTLI_FALSE.
+SEE ALSO
+BrotliDecoderTakeOutput()
+
+== BrotliDecoderTakeOutput data
+take output without a buffer
+FUNCTION
+Returns a pointer to output inside the decoder, which saves you a buffer and the
+library a copy. That output then counts as taken.
+INPUTS
+state - the decoder.
+size - points to the most you can take, or to 0 for any amount. Changed to the
+    number of bytes there are at the pointer, which can be 0.
+RESULT
+data - the output. Read only, and valid until the next call with this decoder.
+NOTES
+There can be more output in another place: go on while
+BrotliDecoderDecompressStream() returns
+BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT.
+SEE ALSO
+BrotliDecoderDecompressStream(), BrotliDecoderHasMoreOutput(), --http--
+
+== BrotliDecoderIsUsed used
+has a decoder had any data?
+FUNCTION
+Tells whether unpacking has begun.
+INPUTS
+state - the decoder.
+RESULT
+used - BROTLI_FALSE if the decoder is still as new.
+
+== BrotliDecoderIsFinished finished
+is the data complete?
+FUNCTION
+Tells whether the end of the data was reached and all output was taken.
+INPUTS
+state - the decoder.
+RESULT
+finished - BROTLI_TRUE or BROTLI_FALSE.
+
+== BrotliDecoderGetErrorCode code
+find out what went wrong
+FUNCTION
+Returns the reason after BrotliDecoderDecompressStream() has returned
+BROTLI_DECODER_RESULT_ERROR.
+INPUTS
+state - the decoder.
+RESULT
+code - a negative number. From -21 (BROTLI_DECODER_ERROR_ALLOC_CONTEXT_MODES) to -30
+    (BROTLI_DECODER_ERROR_ALLOC_BLOCK_TYPE_TREES) there was not enough memory. The
+    others mean that the data is damaged, or not Brotli data.
+SEE ALSO
+BrotliDecoderErrorString()
+
+== BrotliDecoderErrorString string
+get the name of an error
+FUNCTION
+Returns a short text for a code. It is meant for programmers, not for users.
+INPUTS
+c - a code from BrotliDecoderGetErrorCode().
+RESULT
+string - for example "_ERROR_FORMAT_DISTANCE". Read only, and valid while the
+    library is open.
+SEE ALSO
+BrotliDecoderGetErrorCode()
+
+== BrotliDecoderSetMetadataCallbacks -
+get the metadata in a stream
+FUNCTION
+Brotli data can have blocks of other data between, which are skipped when
+unpacking. This sets functions that get them. Do this before the first data.
+INPUTS
+state - the decoder.
+start_func - called at the start of each block, with opaque and the size of the
+    block. Can be NULL.
+chunk_func - called with opaque, a pointer to data, and its size, until the whole
+    block was given. Can be NULL.
+opaque - passed to both functions. It can be anything.
+NOTES
+They are called like functions for memory: see --memory--.
+SEE ALSO
+BrotliEncoderCompressStream()
+
+== BrotliEncoderVersion version
+get the packer's version, and see whether there is one
+FUNCTION
+Returns the version of Brotli the packer is built from. This is the same as
+BrotliDecoderVersion(), or 0 if brotlienc.library cannot be opened.
+RESULT
+version - 0x01002001 for 1.2.1, or 0.
+SEE ALSO
+BrotliDecoderVersion(), --packing--
+
+== BrotliEncoderCompress success
+pack a buffer in one call
+FUNCTION
+Packs data that is complete in memory.
+INPUTS
+quality - 0 to 11. See --packing--: not BROTLI_DEFAULT_QUALITY.
+lgwin - the window as a power of two, 10 to 24. Use 17 or 18.
+mode - BROTLI_MODE_GENERIC, BROTLI_MODE_TEXT for text in UTF-8, or BROTLI_MODE_FONT.
+input_size - how many bytes there are.
+input_buffer - the data.
+encoded_size - points to the size of encoded_buffer. Changed to the size of the
+    packed data, or 0 on failure.
+encoded_buffer - where the packed data goes.
+RESULT
+success - BROTLI_FALSE if there is no packer or not enough memory, or the output does
+    not fit.
+NOTES
+If encoded_buffer has at least the size BrotliEncoderMaxCompressedSize() returns,
+the data is stored as it is when it cannot be packed. That also happens if memory
+runs out after the start. The result is valid Brotli data, a little larger than the
+input.
+SEE ALSO
+BrotliEncoderMaxCompressedSize(), --packing--
+
+== BrotliEncoderMaxCompressedSize size
+get the most that packing in one call can give
+FUNCTION
+Returns the size of the buffer that BrotliEncoderCompress() needs, so that it never
+fails for lack of room.
+INPUTS
+input_size - the size of the data.
+RESULT
+size - in bytes. 0 if it would be over 4 GB, or there is no packer.
+SEE ALSO
+BrotliEncoderCompress()
+
+== BrotliEncoderEstimatePeakMemoryUsage size
+estimate the memory for packing
+FUNCTION
+Estimates how much memory packing takes, besides the data and the output.
+INPUTS
+quality - 0 to 11.
+lgwin - the window as a power of two.
+input_size - the size of the data.
+RESULT
+size - in bytes, or 0 if there is no packer.
+NOTES
+For qualities 0 to 9 it is about right for data of 128 KB or more, and up to 0.2 MB
+too low for less. For 10 and 11 it is far too high: 203 MB for 128 KB of data,
+which takes 11 MB. At quality 0, output that does not go straight to a large
+enough buffer takes more.
+
+This needs BROTLI_BUILD_ENC_EXTRA_API to be defined. <proto/brotli.h> does that.
+SEE ALSO
+--packing--
+
+== BrotliEncoderCreateInstance state
+make an encoder
+FUNCTION
+Makes an encoder for one stream of data. Then set at least the quality and the
+window with BrotliEncoderSetParameter().
+INPUTS
+alloc_func - NULL, or your function to allocate memory: see --memory--.
+free_func - NULL, or your function to free it. Give both or neither.
+opaque - passed to both functions. It can be anything.
+RESULT
+state - the encoder, or NULL if there is no packer or not enough memory.
+SEE ALSO
+BrotliEncoderDestroyInstance(), BrotliEncoderSetParameter(), --packing--
+
+== BrotliEncoderDestroyInstance -
+free an encoder
+FUNCTION
+Frees an encoder and its memory. It can be called at any time.
+INPUTS
+state - the encoder. NULL is allowed.
+SEE ALSO
+BrotliEncoderCreateInstance()
+
+== BrotliEncoderSetParameter success
+change an option of an encoder
+FUNCTION
+Sets an option. Do this before the first data.
+INPUTS
+state - the encoder.
+param - the option:
+    BROTLI_PARAM_MODE - what the data is: see BrotliEncoderCompress().
+    BROTLI_PARAM_QUALITY - 0 to 11. The default, 11, is far too slow.
+    BROTLI_PARAM_LGWIN - the window as a power of two, 10 to 24. The default, 22, takes
+    a lot of memory. See --packing--.
+    BROTLI_PARAM_LGBLOCK - the size of the blocks, 16 to 24, or 0 to leave it to the
+    packer.
+    BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING - if 1, pack a little worse, for
+    faster unpacking.
+    BROTLI_PARAM_SIZE_HINT - the size of all the data, if you know it.
+    BROTLI_PARAM_LARGE_WINDOW - if 1, allow windows up to 30, which are not part of
+    the standard.
+    BROTLI_PARAM_NPOSTFIX, BROTLI_PARAM_NDIRECT - for special kinds of data. See
+    brotli/encode.h.
+    BROTLI_PARAM_STREAM_OFFSET - how much data comes before, if the output is to be
+    joined to that of another encoder. See brotli/encode.h.
+value - the value.
+RESULT
+success - BROTLI_FALSE if there is no such option, or it is too late. Values that make
+    no sense are not always refused.
+
+== BrotliEncoderCompressStream success
+pack some data
+FUNCTION
+Packs as much as the input and the room for output allow, and moves the variables
+you point to on. The encoder collects input, so there is not always output.
+INPUTS
+state - the encoder.
+op - what to do:
+    BROTLI_OPERATION_PROCESS - go on. More input will follow.
+    BROTLI_OPERATION_FLUSH - put out everything so far, so that it can be unpacked.
+    BROTLI_OPERATION_FINISH - this is the last input.
+    BROTLI_OPERATION_EMIT_METADATA - put the input, up to 16 MB, in the stream as
+    metadata. See BrotliDecoderSetMetadataCallbacks().
+available_in - points to the number of bytes of input. Changed to what is left.
+next_in - points to the pointer to the input. It is moved on.
+available_out - points to the size of the room for output. Changed to what is left.
+    It can be 0: then use BrotliEncoderTakeOutput().
+next_out - points to the pointer to that room. It is moved on. Can be NULL if
+    there is none.
+total_out - NULL, or where to put the number of bytes put out since the start.
+RESULT
+success - BROTLI_FALSE if it was called in a wrong way or there is not enough memory.
+    Then the encoder can only be freed, and the output is of no use.
+EXAMPLE
+/* After the last input */
+size_t none = 0;
+
+do {
+    next_out = outbuf;
+    avail_out = sizeof outbuf;
+    if (!BrotliEncoderCompressStream(s, BROTLI_OPERATION_FINISH,
+        &none, &next_in, &avail_out, &next_out, NULL)) break;
+    Write(out, outbuf, sizeof outbuf - avail_out);
+} while (!BrotliEncoderIsFinished(s));
+NOTES
+With any operation but BROTLI_OPERATION_PROCESS, call it with the same one until
+available_in is 0 and BrotliEncoderHasMoreOutput() returns BROTLI_FALSE, and don't
+change the input meanwhile.
+BUGS
+In Brotli 1.2.1 itself this returns BROTLI_TRUE, and makes an empty file, if there is
+no memory for the first buffer. This library returns BROTLI_FALSE.
+SEE ALSO
+BrotliEncoderIsFinished(), BrotliEncoderTakeOutput(), --packing--
+
+== BrotliEncoderHasMoreOutput more
+is there output to take?
+FUNCTION
+Tells whether the encoder has output that you have not taken yet.
+INPUTS
+state - the encoder.
+RESULT
+more - BROTLI_TRUE or BROTLI_FALSE.
+SEE ALSO
+BrotliEncoderTakeOutput()
+
+== BrotliEncoderTakeOutput data
+take output without a buffer
+FUNCTION
+Returns a pointer to output inside the encoder. That output then counts as taken.
+INPUTS
+state - the encoder.
+size - points to the most you can take, or to 0 for any amount. Changed to the
+    number of bytes there are at the pointer, which can be 0.
+RESULT
+data - the output. Read only, and valid until the next call with this encoder.
+SEE ALSO
+BrotliEncoderCompressStream(), BrotliEncoderHasMoreOutput()
+
+== BrotliEncoderIsFinished finished
+is the packed data complete?
+FUNCTION
+Tells whether all is packed after BROTLI_OPERATION_FINISH, and all output was taken.
+INPUTS
+state - the encoder.
+RESULT
+finished - BROTLI_TRUE or BROTLI_FALSE.
+SEE ALSO
+BrotliEncoderCompressStream()
+
+== BrotliEncoderPrepareDictionary dictionary
+make a dictionary ready for packing
+FUNCTION
+Makes tables for a dictionary, which any number of encoders can then use, also at the
+same time.
+INPUTS
+type - BROTLI_SHARED_DICTIONARY_RAW.
+data_size - the size of the dictionary.
+data - the dictionary. Keep it until the result is freed.
+quality - the highest quality it will be used with. Use BROTLI_MAX_QUALITY.
+alloc_func - NULL, or your function to allocate memory: see --memory--.
+free_func - NULL, or your function to free it. Give both or neither.
+opaque - passed to both functions. It can be anything.
+RESULT
+dictionary - free it with BrotliEncoderDestroyPreparedDictionary(). NULL if there is
+    no packer or not enough memory.
+SEE ALSO
+BrotliEncoderAttachPreparedDictionary(), --dictionaries--
+
+== BrotliEncoderDestroyPreparedDictionary -
+free a dictionary
+FUNCTION
+Frees what BrotliEncoderPrepareDictionary() made. First free the encoders that
+use it.
+INPUTS
+dictionary - the dictionary. NULL is allowed.
+SEE ALSO
+BrotliEncoderPrepareDictionary()
+
+== BrotliEncoderAttachPreparedDictionary success
+give an encoder a dictionary
+FUNCTION
+Lets the packer refer to the dictionary. Do this before the first data. Up to 15 can
+be added to an encoder.
+INPUTS
+state - the encoder.
+dictionary - from BrotliEncoderPrepareDictionary().
+RESULT
+success - BROTLI_FALSE if there are too many.
+NOTES
+It has an effect only at quality 2 and up.
+SEE ALSO
+BrotliDecoderAttachDictionary(), --dictionaries--
+
+== BrotliEncoderGetPreparedDictionarySize size
+get the memory a dictionary takes
+FUNCTION
+Returns how much memory BrotliEncoderPrepareDictionary() allocated.
+INPUTS
+dictionary - the dictionary.
+RESULT
+size - in bytes. 0 if this is not such a dictionary.
+NOTES
+This needs BROTLI_BUILD_ENC_EXTRA_API to be defined. <proto/brotli.h> does that.
+SEE ALSO
+BrotliEncoderPrepareDictionary()

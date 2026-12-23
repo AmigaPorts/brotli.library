@@ -1,0 +1,33 @@
+Short:        Brotli library (1.2.1), for web data
+Author:       simond@irrelevant.org (Simon Dick), Brotli Authors
+Uploader:     simond@irrelevant.org (Simon Dick)
+Type:         util/libs
+Version:      1.0
+Architecture: m68k-amigaos >= 2.0
+Requires:     68020 or better
+Distribution: Aminet
+
+Brotli is what many web servers use to make pages, scripts and style sheets
+smaller ("Content-Encoding: br"). This is Brotli 1.2.1 as brotli.library, a
+shared library, for programs that need to unpack such data. It can also pack.
+
+- Programs use Brotli's standard C functions, for single calls and for data
+  that arrives in pieces. The archive has headers, an autodoc and an example.
+- brotli.library (165 KB) unpacks. The packer is a second file,
+  brotlienc.library (640 KB), that is only needed and loaded for packing.
+- No FPU and no maths library are needed, and a 4 KB stack is enough.
+
+An A1200 with fast memory unpacks about 115 KB of a web page a second (from
+an emulator). That takes 60 to 400 KB of memory for most pages.
+
+It needs a 68020 or better; the 68060 is fine. README.txt says how to install
+it. The Bench directory has a benchmark: results from real machines are very
+welcome.
+
+Not tested on a real Amiga yet: all testing and every speed given is from
+emulators (volamos and Copperline), the Kickstart 3.2 ROM included. Kickstart
+2.0 is the intended minimum but has not been tried. Reports are welcome.
+
+The licence is BSD 2-Clause for this library, and MIT for Brotli.
+The benchmark data has parts of Zstandard (BSD).
+Source: https://github.com/AmigaPorts/brotli.library

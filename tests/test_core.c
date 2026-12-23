@@ -122,6 +122,18 @@ int main(void)
     countdown = 0;
     CHECK(i > 1 && i < 100);
 
+    for (i = 1; i < 100; i++) {
+        BrotliEncoderPreparedDictionary *d;
+        countdown = i;
+        d = BrotliEncoderPrepareDictionary(BROTLI_SHARED_DICTIONARY_RAW, N, src, BROTLI_MAX_QUALITY, NULL, NULL, NULL);
+        BrotliEncoderDestroyPreparedDictionary(d);
+        CHECK(live == 0);
+        if (d) break;
+        stops++;
+    }
+    countdown = 0;
+    CHECK(i > 1 && i < 100);
+
     /* Damaged and cut input: any result, but no crash and never more than fits. */
     for (i = 0; i < 20000; i++) {
         size_t at = (size_t)i * 7919 % size, d = N;
