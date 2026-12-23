@@ -52,8 +52,8 @@ The preset `asan` does the same with memory checking.
 
 The Amiga libraries need a cross compiler, GCC 16.2. `tools/crosstools` runs a command in
 AmigaPorts' `amigadev/crosstools` container, which has it, and needs Docker. The container
-is fixed to one build of the compiler: newer ones do not use the floating point in
-`core/softfp.c`, and the build then stops.
+is fixed to one build of the compiler. The build stops if a compiler does not use the
+floating point in `core/softfp.c`.
 
     tools/crosstools cmake --preset amiga
     tools/crosstools cmake --build --preset amiga

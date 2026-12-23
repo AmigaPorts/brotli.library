@@ -3,15 +3,41 @@
  * open, and whose results can differ between machines. These are IEEE 754, rounding
  * to nearest, and need nothing. tests/test_softfp.c compares them with real hardware.
  *
+ * GCC 16.2 passes the arguments in registers and has them in the names: _d0d2@__muldf3
+ * has a double in d0/d1 and one in d2/d3. Its earlier builds, up to rc28, have them on
+ * the stack and call __muldf3. Both kinds are here, so that either compiler finds them.
+ * If one is missing the toolchain's is linked in, which cmake/check_map.cmake reports.
+ *
  * Numbers too small for the normal range become 0. Infinity and NaN as inputs are not
  * supported, as the packer has none. */
 #include <stdint.h>
 
 #ifdef SOFTFP_TEST
 #define FN(name) test_##name
+#define REG(r)
+#define NAME(regs, name)
+#define STACK(type, name, params, args)
 #else
-#define FN(name) __##name
+#define FN(name) sfp_##name
+#define REG(r) __asm(#r)
+#define NAME(regs, name) __asm("\"" regs "@__" #name "\"")
+#define STACK(type, name, params, args) \
+    type __##name params; \
+    type __##name params { return FN(name) args; }
 #endif
+/* Defines the function for both kinds of call. The body follows. */
+#define DD(type, name) \
+    type FN(name)(double a REG(d0), double b REG(d2)) NAME("_d0d2", name); \
+    STACK(type, name, (double a, double b), (a, b))
+#define DD_COMPARE(type, name) \
+    type FN(name)(double a REG(d0), double b REG(a0)) NAME("_d0a0", name); \
+    STACK(type, name, (double a, double b), (a, b))
+#define FF(type, name) \
+    type FN(name)(float a REG(d0), float b REG(d1)) NAME("_d0d1", name); \
+    STACK(type, name, (float a, float b), (a, b))
+#define ONE_ARG(type, regs, name, arg) \
+    type FN(name)(arg a REG(d0)) NAME(regs, name); \
+    STACK(type, name, (arg a), (a))
 
 typedef union { double f; uint64_t u; } d64;
 typedef union { float f; uint32_t u; } f32;
@@ -21,22 +47,22 @@ typedef union { float f; uint32_t u; } f32;
 #define EXP(u)  ((int)((u) >> 52) & 0x7FF)
 #define FRAC(u) (((u) & (ONE - 1)) | ONE)
 
-double FN(adddf3)(double a, double b);
-double FN(subdf3)(double a, double b);
-double FN(muldf3)(double a, double b);
-double FN(divdf3)(double a, double b);
-double FN(floatunsidf)(uint32_t n);
-double FN(floatsidf)(int32_t n);
-uint32_t FN(fixunsdfsi)(double a);
-int32_t FN(fixdfsi)(double a);
-float FN(truncdfsf2)(double a);
-double FN(extendsfdf2)(float a);
-float FN(addsf3)(float a, float b);
-float FN(subsf3)(float a, float b);
-float FN(mulsf3)(float a, float b);
-float FN(divsf3)(float a, float b);
-float FN(floatunsisf)(uint32_t n);
-float FN(floatsisf)(int32_t n);
+DD(double, adddf3)
+DD(double, subdf3)
+DD(double, muldf3)
+DD(double, divdf3)
+ONE_ARG(double, "", floatunsidf, uint32_t)
+ONE_ARG(double, "", floatsidf, int32_t)
+ONE_ARG(uint32_t, "_d0", fixunsdfsi, double)
+ONE_ARG(int32_t, "_d0", fixdfsi, double)
+ONE_ARG(float, "_d0", truncdfsf2, double)
+ONE_ARG(double, "_d0", extendsfdf2, float)
+FF(float, addsf3)
+FF(float, subsf3)
+FF(float, mulsf3)
+FF(float, divsf3)
+ONE_ARG(float, "", floatunsisf, uint32_t)
+ONE_ARG(float, "", floatsisf, int32_t)
 
 /* m has its top bit at 62, with everything below bit 10 only for rounding. */
 static double pack(uint64_t sign, int e, uint64_t m)
@@ -64,7 +90,7 @@ static double normalize(uint64_t sign, int e, uint64_t m)
     return pack(sign, e, m);
 }
 
-double FN(adddf3)(double fa, double fb)
+double FN(adddf3)(double fa REG(d0), double fb REG(d2))
 {
     d64 a = { fa }, b = { fb };
     uint64_t ma, mb, sign;
@@ -91,7 +117,7 @@ double FN(adddf3)(double fa, double fb)
     return ma >> 62 ? pack(sign, ea + 1, ma) : pack(sign, ea, ma << 1);
 }
 
-double FN(subdf3)(double a, double b)
+double FN(subdf3)(double a REG(d0), double b REG(d2))
 {
     d64 n = { b };
     n.u ^= SIGN;
@@ -110,7 +136,7 @@ static uint64_t mul(uint32_t a, uint32_t b)
     return (uint64_t)high << 32 | (m2 << 16 | (low & 0xFFFF));
 }
 
-double FN(muldf3)(double fa, double fb)
+double FN(muldf3)(double fa REG(d0), double fb REG(d2))
 {
     d64 a = { fa }, b = { fb };
     uint64_t sign = (a.u ^ b.u) & SIGN, ma, mb, high, mid, low;
@@ -131,7 +157,7 @@ double FN(muldf3)(double fa, double fb)
     return high >> 62 ? pack(sign, e + 1, high) : pack(sign, e, high << 1);
 }
 
-double FN(divdf3)(double fa, double fb)
+double FN(divdf3)(double fa REG(d0), double fb REG(d2))
 {
     d64 a = { fa }, b = { fb };
     uint64_t sign = (a.u ^ b.u) & SIGN, r, d, q = 0;
@@ -149,7 +175,7 @@ double FN(divdf3)(double fa, double fb)
     return pack(sign, e, q << 8 | (r != 0));
 }
 
-double FN(floatunsidf)(uint32_t n)
+double FN(floatunsidf)(uint32_t n REG(d0))
 {
     d64 r = { .u = 0 };
     int e = 1023 + 31;
@@ -161,7 +187,7 @@ double FN(floatunsidf)(uint32_t n)
     return r.f;
 }
 
-double FN(floatsidf)(int32_t n)
+double FN(floatsidf)(int32_t n REG(d0))
 {
     d64 r;
     r.f = FN(floatunsidf)(n < 0 ? 0 - (uint32_t)n : (uint32_t)n);
@@ -170,7 +196,7 @@ double FN(floatsidf)(int32_t n)
 }
 
 /* Towards 0, for what fits. */
-uint32_t FN(fixunsdfsi)(double fa)
+uint32_t FN(fixunsdfsi)(double fa REG(d0))
 {
     d64 a = { fa };
     int e = EXP(a.u) - 1023;
@@ -179,7 +205,7 @@ uint32_t FN(fixunsdfsi)(double fa)
     return (uint32_t)(FRAC(a.u) >> 21) >> (31 - e);
 }
 
-int32_t FN(fixdfsi)(double fa)
+int32_t FN(fixdfsi)(double fa REG(d0))
 {
     d64 a = { fa };
     uint32_t n;
@@ -190,7 +216,7 @@ int32_t FN(fixdfsi)(double fa)
     return negative ? -(int32_t)n : (int32_t)n;
 }
 
-float FN(truncdfsf2)(double fa)
+float FN(truncdfsf2)(double fa REG(d0))
 {
     d64 a = { fa };
     f32 r;
@@ -209,7 +235,7 @@ float FN(truncdfsf2)(double fa)
     return r.f;
 }
 
-double FN(extendsfdf2)(float fa)
+double FN(extendsfdf2)(float fa REG(d0))
 {
     f32 a = { fa };
     d64 r = { .u = (uint64_t)(a.u & 0x80000000) << 32 };
@@ -219,12 +245,12 @@ double FN(extendsfdf2)(float fa)
 }
 
 /* Through double: with more than twice the bits, rounding again changes nothing. */
-float FN(addsf3)(float a, float b) { return FN(truncdfsf2)(FN(adddf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
-float FN(subsf3)(float a, float b) { return FN(truncdfsf2)(FN(subdf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
-float FN(mulsf3)(float a, float b) { return FN(truncdfsf2)(FN(muldf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
-float FN(divsf3)(float a, float b) { return FN(truncdfsf2)(FN(divdf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
-float FN(floatunsisf)(uint32_t n) { return FN(truncdfsf2)(FN(floatunsidf)(n)); }
-float FN(floatsisf)(int32_t n) { return FN(truncdfsf2)(FN(floatsidf)(n)); }
+float FN(addsf3)(float a REG(d0), float b REG(d1)) { return FN(truncdfsf2)(FN(adddf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
+float FN(subsf3)(float a REG(d0), float b REG(d1)) { return FN(truncdfsf2)(FN(subdf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
+float FN(mulsf3)(float a REG(d0), float b REG(d1)) { return FN(truncdfsf2)(FN(muldf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
+float FN(divsf3)(float a REG(d0), float b REG(d1)) { return FN(truncdfsf2)(FN(divdf3)(FN(extendsfdf2)(a), FN(extendsfdf2)(b))); }
+float FN(floatunsisf)(uint32_t n REG(d0)) { return FN(truncdfsf2)(FN(floatunsidf)(n)); }
+float FN(floatsisf)(int32_t n REG(d0)) { return FN(truncdfsf2)(FN(floatsidf)(n)); }
 
 /* Negative, 0 or positive, as a is to b. */
 static int compare(double fa, double fb)
@@ -235,10 +261,10 @@ static int compare(double fa, double fb)
     return x < y ? -1 : x > y;
 }
 #define COMPARE(name) \
-    int FN(name##df2)(double a, double b); \
-    int FN(name##df2)(double a, double b) { return compare(a, b); } \
-    int FN(name##sf2)(float a, float b); \
-    int FN(name##sf2)(float a, float b) { return compare(FN(extendsfdf2)(a), FN(extendsfdf2)(b)); }
+    DD_COMPARE(int, name##df2) \
+    int FN(name##df2)(double a REG(d0), double b REG(a0)) { return compare(a, b); } \
+    FF(int, name##sf2) \
+    int FN(name##sf2)(float a REG(d0), float b REG(d1)) { return compare(FN(extendsfdf2)(a), FN(extendsfdf2)(b)); }
 COMPARE(eq)
 COMPARE(ne)
 COMPARE(lt)
