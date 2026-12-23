@@ -289,6 +289,7 @@ static struct Library *loaded(const char *name)
  * loses 8 KB each time a file is too large to load. */
 static void test_missing(void)
 {
+    struct Library *enc;
     ULONG before = 0;
     int i;
     size_t c = CAP, avail = N, room = CAP;
@@ -310,7 +311,10 @@ static void test_missing(void)
         CloseLibrary(BrotliBase);
         BrotliBase = OpenLibrary((CONST_STRPTR)"brotli.library", LIB_VERSION);
         NEED(BrotliBase);
-        CHECK(!BrotliEncoderVersion() && !BrotliEncoderVersion() && !loaded("brotlienc.library"));
+        CHECK(!BrotliEncoderVersion() && !BrotliEncoderVersion());
+        /* One from another release can stay in memory, but closed. */
+        enc = loaded("brotlienc.library");
+        CHECK(!enc || !enc->lib_OpenCnt);
         if (!i) before = AvailMem(MEMF_ANY);
     }
     CHECK(AvailMem(MEMF_ANY) + 40000 > before);
