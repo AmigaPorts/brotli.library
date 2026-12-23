@@ -1,0 +1,49 @@
+==id $Id: brotli_lib.sfd 1.0 2026/12/23 $
+==copyright Copyright (c) 2026 Simon Dick
+==base _BrotliBase
+==basetype struct Library *
+==libname brotli.library
+==bias 30
+==include <exec/libraries.h>
+==include <brotli_amiga.h>
+==public
+==version 1
+* The vector order is frozen at first release; after that, only append,
+* under a version line that matches LIB_VERSION in library/version.h.
+* Names and types follow Brotli's decode.h and encode.h.
+* Registers go in argument order: pointers in a0-a3, integers in d0-d7. A fifth
+* pointer and more go in data registers. a4 and a5 are never used, so a caller's
+* small-data base and frame pointer are safe.
+*
+* Unpacking
+uint32_t BrotliDecoderVersion(void)()
+BrotliDecoderResult BrotliDecoderDecompress(size_t encoded_size, const uint8_t * encoded_buffer, size_t * decoded_size, uint8_t * decoded_buffer)(d0,a0,a1,a2)
+BrotliDecoderState * BrotliDecoderCreateInstance(brotli_alloc_func alloc_func, brotli_free_func free_func, void * opaque)(a0,a1,a2)
+void BrotliDecoderDestroyInstance(BrotliDecoderState * state)(a0)
+BROTLI_BOOL BrotliDecoderSetParameter(BrotliDecoderState * state, BrotliDecoderParameter param, uint32_t value)(a0,d0,d1)
+BROTLI_BOOL BrotliDecoderAttachDictionary(BrotliDecoderState * state, BrotliSharedDictionaryType type, size_t data_size, const uint8_t * data)(a0,d0,d1,a1)
+BrotliDecoderResult BrotliDecoderDecompressStream(BrotliDecoderState * state, size_t * available_in, const uint8_t ** next_in, size_t * available_out, uint8_t ** next_out, size_t * total_out)(a0,a1,a2,a3,d0,d1)
+BROTLI_BOOL BrotliDecoderHasMoreOutput(const BrotliDecoderState * state)(a0)
+const uint8_t * BrotliDecoderTakeOutput(BrotliDecoderState * state, size_t * size)(a0,a1)
+BROTLI_BOOL BrotliDecoderIsUsed(const BrotliDecoderState * state)(a0)
+BROTLI_BOOL BrotliDecoderIsFinished(const BrotliDecoderState * state)(a0)
+BrotliDecoderErrorCode BrotliDecoderGetErrorCode(const BrotliDecoderState * state)(a0)
+const char * BrotliDecoderErrorString(BrotliDecoderErrorCode c)(d0)
+void BrotliDecoderSetMetadataCallbacks(BrotliDecoderState * state, brotli_decoder_metadata_start_func start_func, brotli_decoder_metadata_chunk_func chunk_func, void * opaque)(a0,a1,a2,a3)
+* Packing, which needs brotlienc.library
+uint32_t BrotliEncoderVersion(void)()
+BROTLI_BOOL BrotliEncoderCompress(int quality, int lgwin, BrotliEncoderMode mode, size_t input_size, const uint8_t * input_buffer, size_t * encoded_size, uint8_t * encoded_buffer)(d0,d1,d2,d3,a0,a1,a2)
+size_t BrotliEncoderMaxCompressedSize(size_t input_size)(d0)
+size_t BrotliEncoderEstimatePeakMemoryUsage(int quality, int lgwin, size_t input_size)(d0,d1,d2)
+BrotliEncoderState * BrotliEncoderCreateInstance(brotli_alloc_func alloc_func, brotli_free_func free_func, void * opaque)(a0,a1,a2)
+void BrotliEncoderDestroyInstance(BrotliEncoderState * state)(a0)
+BROTLI_BOOL BrotliEncoderSetParameter(BrotliEncoderState * state, BrotliEncoderParameter param, uint32_t value)(a0,d0,d1)
+BROTLI_BOOL BrotliEncoderCompressStream(BrotliEncoderState * state, BrotliEncoderOperation op, size_t * available_in, const uint8_t ** next_in, size_t * available_out, uint8_t ** next_out, size_t * total_out)(a0,d0,a1,a2,a3,d1,d2)
+BROTLI_BOOL BrotliEncoderHasMoreOutput(BrotliEncoderState * state)(a0)
+const uint8_t * BrotliEncoderTakeOutput(BrotliEncoderState * state, size_t * size)(a0,a1)
+BROTLI_BOOL BrotliEncoderIsFinished(BrotliEncoderState * state)(a0)
+BrotliEncoderPreparedDictionary * BrotliEncoderPrepareDictionary(BrotliSharedDictionaryType type, size_t data_size, const uint8_t * data, int quality, brotli_alloc_func alloc_func, brotli_free_func free_func, void * opaque)(d0,d1,a0,d2,a1,a2,a3)
+void BrotliEncoderDestroyPreparedDictionary(BrotliEncoderPreparedDictionary * dictionary)(a0)
+BROTLI_BOOL BrotliEncoderAttachPreparedDictionary(BrotliEncoderState * state, const BrotliEncoderPreparedDictionary * dictionary)(a0,a1)
+size_t BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDictionary * dictionary)(a0)
+==end
