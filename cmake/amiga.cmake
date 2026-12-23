@@ -13,29 +13,42 @@ find_program(SFDC sfdc HINTS ${TOOLCHAIN_BIN} REQUIRED)
 find_program(LHA lha REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+include(${PROJECT_SOURCE_DIR}/cmake/CPM-init.cmake)
+
 set(SFD ${PROJECT_SOURCE_DIR}/library/sfd/brotli_lib.sfd)
 set(GEN ${PROJECT_BINARY_DIR}/gen)
+file(MAKE_DIRECTORY ${GEN}/clib ${GEN}/inline ${GEN}/proto)
 
 # ---- Files made from the SFD ----
 
+# The headers for programs. AmigaPorts' function writes them to include/, and the
+# corrected ones, which are used and released, go to gen/.
+sfdc(library/sfd/brotli_lib.sfd)
 set(generated)
-function(generate file)
+foreach(header clib/brotli_protos.h inline/brotli.h proto/brotli.h)
+    add_custom_command(
+        OUTPUT ${GEN}/${header}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${PROJECT_BINARY_DIR}/include/${header} -DOUTPUT=${GEN}/${header}
+                -P ${PROJECT_SOURCE_DIR}/cmake/correct_header.cmake
+        DEPENDS ${PROJECT_BINARY_DIR}/include/${header} ${PROJECT_SOURCE_DIR}/cmake/correct_header.cmake
+        VERBATIM)
+    list(APPEND generated ${GEN}/${header})
+endforeach()
+
+# The library's side: its function table, and functions that take registers.
+function(gates file mode)
     add_custom_command(
         OUTPUT ${GEN}/${file}
-        COMMAND ${CMAKE_COMMAND} -DSFDC=${SFDC} -DSFD=${SFD} -DOUTPUT=${GEN}/${file} "-DMODE=${ARGN}"
-                -P ${PROJECT_SOURCE_DIR}/cmake/generate.cmake
-        DEPENDS ${SFD} ${PROJECT_SOURCE_DIR}/cmake/generate.cmake
-        COMMENT "Generating ${file}"
+        COMMAND ${SFDC} -q --target=m68k-amigaos --mode=${mode} --gateprefix=gate_ --libarg=none
+                -o ${GEN}/${file} ${SFD}
+        DEPENDS ${SFD}
         VERBATIM)
     set(generated ${generated} ${GEN}/${file} PARENT_SCOPE)
 endfunction()
-set(gate --gateprefix=gate_ --libarg=none)
-generate(gates.c              --mode=gatestubs ${gate})
-generate(gateproto.h          --mode=gateproto ${gate})
-generate(functable.inc        --mode=functable ${gate})
-generate(clib/brotli_protos.h --mode=clib)
-generate(inline/brotli.h      --mode=macros)
-generate(proto/brotli.h       --mode=proto)
+gates(gates.c       gatestubs)
+gates(gateproto.h   gateproto)
+gates(functable.inc functable)
+
 add_custom_command(
     OUTPUT ${GEN}/brotli.doc
     COMMAND ${Python3_EXECUTABLE} tools/make_autodoc.py ${SFD} autodocs/brotli.txt ${GEN}/brotli.doc

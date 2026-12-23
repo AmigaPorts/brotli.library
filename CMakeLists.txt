@@ -7,6 +7,10 @@ cmake_minimum_required(VERSION 3.21)
 file(STRINGS library/version.h version_lines REGEX "^#define LIB_(VERSION|REVISION) ")
 list(TRANSFORM version_lines REPLACE "^#define LIB_[A-Z]+ +([0-9]+).*" "\\1")
 list(JOIN version_lines "." version)
+
+if(DEFINED M68K_CPU AND NOT CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
+    message(FATAL_ERROR "The Amiga build needs a toolchain file. Run this with tools/crosstools.")
+endif()
 project(brotli.library VERSION ${version} LANGUAGES C)
 
 enable_testing()
@@ -23,7 +27,7 @@ set(BROTLI_INCLUDES ${PROJECT_SOURCE_DIR}/upstream ${PROJECT_SOURCE_DIR}/upstrea
                     ${PROJECT_SOURCE_DIR}/core)
 set(BROTLI_OPTIONS -DBROTLI_BUILD_ENC_EXTRA_API -Wno-vla-parameter)
 # For Brotli's own files.
-set(UPSTREAM_OPTIONS "SHELL:-include ${PROJECT_SOURCE_DIR}/core/brocore.h"
+set(UPSTREAM_OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/core/brocore.h\""
                      -DBROC_WRAP -DBROTLI_ENCODER_CLEANUP_ON_OOM)
 
 if(AMIGA)

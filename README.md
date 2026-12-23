@@ -51,13 +51,17 @@ parts:
 The preset `asan` does the same with memory checking.
 
 The Amiga libraries need a cross compiler, GCC 16.2. `tools/crosstools` runs a command in
-AmigaPorts' `amigadev/crosstools` container, which has it, and needs Docker:
+AmigaPorts' `amigadev/crosstools` container, which has it, and needs Docker. The container
+is fixed to one build of the compiler: newer ones do not use the floating point in
+`core/softfp.c`, and the build then stops.
 
     tools/crosstools cmake --preset amiga
     tools/crosstools cmake --build --preset amiga
     ctest --preset amiga -j 8
 
-The tests run outside the container. They need the host build above and
+The first command fetches
+[AmigaPorts' common CMake functions](https://github.com/AmigaPorts/cmake-amiga-common-library)
+into `external`. The tests run outside the container. They need the host build above and
 [volamos](https://github.com/sidick/volamos) 0.28 or later. With a toolchain of your own,
 leave out `tools/crosstools` and give the first command `--toolchain`, with a file from
 [AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains).

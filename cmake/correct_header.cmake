@@ -1,21 +1,13 @@
-# Runs sfdc for one file, and corrects what it writes.
-cmake_path(GET OUTPUT PARENT_PATH dir)
-file(MAKE_DIRECTORY ${dir})
-set(ENV{LC_ALL} C)
-execute_process(COMMAND ${SFDC} -q --target=m68k-amigaos ${MODE} -o ${OUTPUT}.tmp ${SFD} RESULT_VARIABLE result)
-if(NOT result EQUAL 0)
-    message(FATAL_ERROR "sfdc failed: ${result}")
-endif()
-file(READ ${OUTPUT}.tmp text)
-file(REMOVE ${OUTPUT}.tmp)
+# Corrects a header made by sfdc:  cmake -DINPUT=... -DOUTPUT=... -P correct_header.cmake
+file(READ ${INPUT} text)
 
 string(REPLACE "**       All Rights Reserved\n" "**   BSD 2-Clause License: see LICENSE\n" text "${text}")
 if(text MATCHES "Amiga, Inc|All Rights Reserved")
-    message(FATAL_ERROR "${OUTPUT} has a copyright notice that is not ours")
+    message(FATAL_ERROR "${INPUT} has a copyright notice that is not ours")
 endif()
 
 # Brotli declares its buffers as arrays and sfdc as pointers. GCC warns about that.
-if(MODE STREQUAL "--mode=clib")
+if(INPUT MATCHES "_protos\\.h$")
     set(include "#include <brotli_amiga.h>\n")
     string(REPLACE "${include}" "${include}
 #if defined(__GNUC__) && __GNUC__ >= 11
@@ -28,5 +20,8 @@ if(MODE STREQUAL "--mode=clib")
 #endif
 
 #endif /* CLIB_" text "${text}")
+    if(NOT text MATCHES "diagnostic push.*diagnostic pop")
+        message(FATAL_ERROR "sfdc has changed the layout of ${INPUT}")
+    endif()
 endif()
 file(WRITE ${OUTPUT} "${text}")
