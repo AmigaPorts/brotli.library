@@ -44,6 +44,7 @@ static void child(void)
     for (round = 0; round < 200 && ok; round++) {
         struct Library *lib = OpenLibrary((CONST_STRPTR)"brotli.library", 1);
         if (!lib) { ok = 0; break; }
+        BrotliBase = lib;
         ok = BrotliEncoderVersion() != 0;
         CloseLibrary(lib);
         if (round % 16 == id) Delay(1);
