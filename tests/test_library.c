@@ -161,7 +161,7 @@ static void test_one_call(void)
         CHECK(c && c < n / 2);
         CHECK(BrotliDecoderDecompress(c, cmp, &d, out) == BROTLI_DECODER_RESULT_SUCCESS && same(d, n));
     }
-    { size_t c = 100; CHECK(!BrotliEncoderCompress(5, 16, BROTLI_MODE_TEXT, N, src, &c, cmp)); }
+    { size_t c = 100; CHECK(!BrotliEncoderCompress(5, 16, BROTLI_MODE_TEXT, N, src, &c, cmp) && !c); }
     CHECK(BrotliEncoderEstimatePeakMemoryUsage(5, 16, N) > 100000);
     CHECK(BrotliEncoderEstimatePeakMemoryUsage(11, 22, N) > BrotliEncoderEstimatePeakMemoryUsage(1, 16, N));
 }
@@ -282,7 +282,7 @@ static void test_missing(void)
     uint8_t *to = cmp;
     CHECK(!BrotliEncoderVersion());
     CHECK(!BrotliEncoderCreateInstance(NULL, NULL, NULL));
-    CHECK(!BrotliEncoderCompress(5, 16, BROTLI_MODE_GENERIC, N, src, &c, cmp));
+    CHECK(!BrotliEncoderCompress(5, 16, BROTLI_MODE_GENERIC, N, src, &c, cmp) && !c);
     CHECK(!BrotliEncoderMaxCompressedSize(N) && !BrotliEncoderEstimatePeakMemoryUsage(5, 16, N));
     CHECK(!BrotliEncoderPrepareDictionary(BROTLI_SHARED_DICTIONARY_RAW, 100, src, 5, NULL, NULL, NULL));
     /* A program that did not look at the result. */

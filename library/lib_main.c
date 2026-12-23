@@ -72,7 +72,10 @@ BrotliEncoderState *BrotliEncoderCreateInstance(brotli_alloc_func a, brotli_free
 BROTLI_BOOL BrotliEncoderCompress(int quality, int lgwin, BrotliEncoderMode mode, size_t size,
                                   const uint8_t *in, size_t *out_size, uint8_t *out)
 {
-    PASS(Compress(quality, lgwin, mode, size, in, out_size, out), BROTLI_FALSE);
+    const struct brotlienc_api *e = encoder();
+    if (e) return e->Compress(quality, lgwin, mode, size, in, out_size, out);
+    *out_size = 0;
+    return BROTLI_FALSE;
 }
 size_t BrotliEncoderMaxCompressedSize(size_t size) { PASS(MaxCompressedSize(size), 0); }
 size_t BrotliEncoderEstimatePeakMemoryUsage(int quality, int lgwin, size_t size)

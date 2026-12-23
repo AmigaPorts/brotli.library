@@ -49,7 +49,10 @@ BROTLI_BOOL BrotliEncoderCompress(int quality, int lgwin, BrotliEncoderMode mode
         return BROTLI_TRUE;
     }
     s = BrotliEncoderCreateInstance(NULL, NULL, NULL);
-    if (!s) return BROTLI_FALSE;
+    if (!s) {
+        *encoded_size = 0;                              /* Brotli leaves it as it was */
+        return BROTLI_FALSE;
+    }
     BrotliEncoderSetParameter(s, BROTLI_PARAM_QUALITY, (uint32_t)quality);
     BrotliEncoderSetParameter(s, BROTLI_PARAM_LGWIN, (uint32_t)lgwin);
     BrotliEncoderSetParameter(s, BROTLI_PARAM_MODE, (uint32_t)mode);

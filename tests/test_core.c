@@ -105,7 +105,7 @@ int main(void)
             countdown = i;
             ok = BrotliEncoderCompress(q, 18, BROTLI_MODE_GENERIC, n, src, &room, packed);
             countdown = 0;
-            CHECK(live == 0 && (i == 1 ? !ok : ok && unpack(room, n)));
+            CHECK(live == 0 && (i == 1 ? !ok && !room : ok && unpack(room, n)));
             stops++;
             if (ok && room < n) break;
         }

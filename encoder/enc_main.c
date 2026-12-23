@@ -90,7 +90,9 @@ static BROTLI_BOOL compress(int quality, int lgwin, BrotliEncoderMode mode, size
 {
     struct job j = { .run = runCompress, .quality = quality, .lgwin = lgwin, .mode = mode, .size = size,
                      .in = in, .avail_out = out_size, .out = out };
-    return withStack(&j);
+    if (withStack(&j)) return BROTLI_TRUE;
+    *out_size = 0;                                      /* also without a stack */
+    return BROTLI_FALSE;
 }
 
 static const struct brotlienc_api api = {
