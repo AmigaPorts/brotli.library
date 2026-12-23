@@ -70,6 +70,11 @@ int main(void)
     static const char *const names[] = { "brotli.library", "brotlienc.library" };
     int i, n = 0, left = 0;
     parent = FindTask(NULL);
+    /* Loaded first: volamos before 0.28 can load a library twice if two tasks open it at
+     * once. The packer is still opened by all of them together. */
+    BrotliBase = OpenLibrary((CONST_STRPTR)"brotli.library", 1);
+    if (!BrotliBase) { printf("FAIL: no brotli.library\n"); return 20; }
+    CloseLibrary(BrotliBase);
     for (i = 0; i < TASKS; i++)
         n += CreateNewProcTags(NP_Entry, (ULONG)child, NP_StackSize, 4096, NP_Name, (ULONG)"brotli test",
                                TAG_DONE) != NULL;
