@@ -23,6 +23,10 @@ file(MAKE_DIRECTORY ${GEN}/clib ${GEN}/inline ${GEN}/proto)
 
 # The headers for programs. AmigaPorts' function writes them to include/, and the
 # corrected ones, which are used and released, go to gen/.
+execute_process(COMMAND sfdc RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
+if(NOT result MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "sfdc() needs ${TOOLCHAIN_BIN} in PATH")
+endif()
 sfdc(library/sfd/brotli_lib.sfd)
 set(generated)
 foreach(header clib/brotli_protos.h inline/brotli.h proto/brotli.h)

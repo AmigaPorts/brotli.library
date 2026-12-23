@@ -63,7 +63,8 @@ The first command fetches
 [AmigaPorts' common CMake functions](https://github.com/AmigaPorts/cmake-amiga-common-library)
 into `external`. The tests run outside the container. They need the host build above and
 [volamos](https://github.com/sidick/volamos) 0.28 or later. With a toolchain of your own,
-leave out `tools/crosstools` and give the first command `--toolchain`, with a file from
+leave out `tools/crosstools` and put its `bin` in `PATH`, and give the first command
+`--toolchain`, with a file from
 [AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains).
 
 The libraries end up in `build/amiga/68020` and `build/amiga/68000`. The first run on a
